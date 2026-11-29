@@ -46,11 +46,14 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 		key = "PATH"
 	}
 
+	// An eval line has no variable name.
+	isEval := varTypeStr == string(targets.VarTypeEval)
+
 	// If any required flag is missing, run the wizard — but only when a human
 	// can answer it. Under cron, pipes, eval "$(…)" or with --yes, fail fast.
-	if key == "" || value == "" {
+	if (key == "" && !isEval) || value == "" {
 		if autoYes || !term.Interactive() {
-			return fmt.Errorf("--key and --value are required when not running interactively (or with --yes)")
+			return fmt.Errorf("--key and --value are required (only --value for --type eval) when not running interactively (or with --yes)")
 		}
 		logger.Debug("add: missing required input — entering wizard")
 		answers, err := wizard.RunAddWizard(wizard.Preset{Key: key, Value: value, Target: targetName, Type: varTypeStr, Quote: quote})
@@ -68,7 +71,10 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 		if err != nil {
 			return err
 		}
-		if detector.IsSecret(key) {
+		if varType == targets.VarTypeEval {
+			key = ""
+		}
+		if key != "" && detector.IsSecret(key) {
 			fmt.Fprintf(os.Stderr, "WARNING: %s looks like a secret/API key.\n", key)
 		}
 
@@ -84,7 +90,7 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 			logger.Debug("placer intent: category=%s scope=%s", intent.Category, intent.Scope)
 			placements := p.Analyze(intent)
 			if len(placements) == 0 {
-				return logger.Private("cannot determine optimal config file for "+logger.SafeKey(key),
+				return logger.Private("cannot determine optimal config file for "+entryName(key),
 					fmt.Errorf("cannot determine optimal config file for %s", key))
 			}
 			for i, pl := range placements {
@@ -129,6 +135,9 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 	if varType == targets.VarTypePathAppend || varType == targets.VarTypePathPrepend {
 		key = "PATH"
 	}
+	if varType == targets.VarTypeEval {
+		key = "" // a --key given with eval names nothing in the line
+	}
 
 	home, err := homeDir()
 	if err != nil {
@@ -139,7 +148,9 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 		return err
 	}
 
-	warnDuplicates(targetName, key)
+	if key != "" {
+		warnDuplicates(targetName, key)
+	}
 
 	res, err := t.Add(key, value, varType, targets.WriteOptions{DryRun: dryRun, Quote: quote, Append: appendNew})
 	if err != nil {
@@ -152,7 +163,7 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 	switch res.Outcome {
 	case targets.Unchanged:
 		fmt.Fprintf(infoOut, "No change: %s already contains:\n  %s\n", t.Path(), strings.Join(res.Lines, "\n  "))
-		logger.Info("add: unchanged — %s already present in %s", logger.SafeKey(key), t.Path())
+		logger.Info("add: unchanged — %s already present in %s", entryName(key), t.Path())
 		return nil
 	case targets.Updated:
 		fmt.Fprintf(infoOut, "%supdated %s line %d:\n  - %s\n  + %s\n", dry, t.Path(), res.LineNum,
@@ -161,11 +172,11 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 		fmt.Fprintf(infoOut, "%sadded to %s:\n  %s\n", dry, t.Path(), strings.Join(res.Lines, "\n  "))
 	}
 	if dryRun {
-		logger.Info("add: dry-run — would have %s %s in %s", res.Outcome, logger.SafeKey(key), t.Path())
+		logger.Info("add: dry-run — would have %s %s in %s", res.Outcome, entryName(key), t.Path())
 		return nil
 	}
 	reportBackup(infoOut, res.Backup)
-	logger.Info("add: %s %s in %s", res.Outcome, logger.SafeKey(key), t.Path())
+	logger.Info("add: %s %s in %s", res.Outcome, entryName(key), t.Path())
 
 	// Post-write: emit source hint or eval-able source command
 	if printSource {
@@ -174,6 +185,15 @@ func Add(key, value, targetName, varTypeStr string, quote targets.QuoteMode, dry
 		PrintReloadHint(t.Path(), targetName)
 	}
 	return nil
+}
+
+// entryName is how the log names what was added; eval lines have no key.
+func entryName(key string) string {
+	defer logger.Enter()()
+	if key == "" {
+		return "eval line"
+	}
+	return logger.SafeKey(key)
 }
 
 // showRefused prints the lines behind a refusal to the terminal. They are not

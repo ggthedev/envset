@@ -88,7 +88,15 @@ Value encoding:
   (default)   literal text, except $VAR / ${VAR} expand and a leading ~/ means $HOME/.
               Command substitution ($(...) or backticks) is rejected.
   --literal   store the value exactly, single-quoted; nothing expands.
-  --raw       write the value unquoted and unchecked (you own the syntax).`,
+  --raw       write the value unquoted and unchecked (you own the syntax).
+
+--type eval takes the command whose output the shell should run, and no --key:
+"mise activate zsh" is written as eval "$(mise activate zsh)". A value that is
+not clearly one command is written as given; --raw always keeps it as typed.
+
+Setting PATH to a value without $PATH is refused: use --type path_append or
+path_prepend. So is creating a bash login file that would stop bash reading the
+one you already have.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if literal && raw {
 			return fmt.Errorf("--literal and --raw are mutually exclusive")

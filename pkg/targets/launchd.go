@@ -85,6 +85,9 @@ func (l *LaunchdTarget) Preview(key string, value string, varType VarType, quote
 		if err := ValidateKey(key); err != nil {
 			return "", err
 		}
+		if err := checkKeepsPath(key, value, quote); err != nil {
+			return "", err
+		}
 		v, err := encodePosix(value, quote, true)
 		if err != nil {
 			return "", err
