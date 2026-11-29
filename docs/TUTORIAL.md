@@ -7,10 +7,12 @@ paths are shortened to `~`.
 
 ## 0. Install and open a sandbox
 
+[Install a release](../README.md#install), or build from a clone with
+`go install .` (which puts envset in `~/go/bin`). Then, from zsh or bash:
+
 ```bash
-cd /path/to/envset && go install .        # puts envset in ~/go/bin
 mkdir -p /tmp/envset-play
-env -i HOME=/tmp/envset-play PATH="$HOME/go/bin:/usr/bin:/bin" USER="$USER" SHELL=/bin/zsh zsh -f
+env -i HOME=/tmp/envset-play PATH="$HOME/.local/bin:$HOME/go/bin:/usr/bin:/bin" USER="$USER" SHELL=/bin/zsh zsh -f
 ```
 
 You're now in a bare zsh whose `$HOME` is `/tmp/envset-play`. Type `exit` at
@@ -89,7 +91,7 @@ Backup saved: ~/.config/envset/backups/home__.zshenv.20261126T231331.040811000
 
 Two things to notice:
 - the existing line was replaced in place, not appended to;
-- a **backup** was taken before the write. Every write takes one.
+- a **backup** was taken before the write. Every change to an existing file takes one.
 
 ## 5. More kinds of entries
 
@@ -188,8 +190,10 @@ export PATH="$PATH:$HOME/go/bin"
 ```
 
 The PATH line is back. envset keeps the last 10 backups per file. Before
-restoring, it saves the current contents as a backup marked *pre-restore*. To
-undo a restore, pick that backup with `--backup <file>`.
+restoring, it saves the current contents as a backup marked *pre-restore* (the
+last 10 of those are kept too). To undo a restore, pick that backup with
+`--backup <file>`. Running `envset restore` again changes nothing; for an older
+copy, pick one from `--list`.
 
 ## 10. Health check
 
@@ -204,9 +208,10 @@ On a real machine, `audit` finds problems such as:
 - slow `eval "$(pyenv init -)"`-style inits
 - keys defined in several files
 
-`envset audit --dry-run` shows the diff of every safe fix without changing
+`envset audit --dry-run` shows the diff of each automatic fix without changing
 anything. `envset audit --fix` walks through the findings and applies the ones
-you accept, with backups.
+you accept, with backups. Many findings have no automatic fix and are yours to
+decide.
 
 ## Using it on your real machine
 
