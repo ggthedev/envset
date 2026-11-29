@@ -126,7 +126,7 @@ func TestShellTargetPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != `eval $(rbenv init -)` {
+	if p != `eval "$(rbenv init -)"` {
 		t.Fatalf("unexpected eval preview: %s", p)
 	}
 }

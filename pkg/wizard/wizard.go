@@ -51,7 +51,7 @@ func RunAddWizard(pre Preset) (ans AddAnswers, err error) {
 		case 1:
 			return pre.Type != ""
 		case 2:
-			return isPath() || pre.Key != ""
+			return isPath() || ans.VarType == targets.VarTypeEval || pre.Key != ""
 		default:
 			return pre.Value != ""
 		}
@@ -91,7 +91,7 @@ func RunAddWizard(pre Preset) (ans AddAnswers, err error) {
 				"export and update PATH (export FOO=/dir, PATH=$PATH:$FOO)",
 				"path_append (PATH=\"$PATH:/new\")",
 				"path_prepend (PATH=\"/new:$PATH\")",
-				"eval (eval $(command))",
+				`eval (eval "$(command)")`,
 				"source (source /path/to/file)",
 				"fish_set (set -x FOO bar, fish only)",
 				"q - Quit",
@@ -156,7 +156,7 @@ func RunAddWizard(pre Preset) (ans AddAnswers, err error) {
 			step++
 
 		case 3:
-			valHelp := "The value to assign. For eval, enter the command. For source, enter the file path."
+			valHelp := "The value to assign. For eval, enter the command, e.g. mise activate zsh. For source, enter the file path."
 			if isPath() {
 				valHelp = "The path to append/prepend to PATH."
 			}

@@ -14,6 +14,7 @@ type ShellTarget struct {
 	name  string
 	path  string
 	shell string // zsh, bash, fish
+	home  string
 }
 
 // NewShellTarget creates a shell target by name and home directory.
@@ -57,7 +58,7 @@ func NewShellTarget(name, home string) (*ShellTarget, error) {
 		return nil, fmt.Errorf("unsupported shell target: %s", name)
 	}
 
-	return &ShellTarget{name: name, path: path, shell: shell}, nil
+	return &ShellTarget{name: name, path: path, shell: shell, home: home}, nil
 }
 
 func (s *ShellTarget) Name() string {
@@ -127,6 +128,11 @@ func (s *ShellTarget) Add(key, value string, varType VarType, opts WriteOptions)
 	tf, err := readTextFile(s.path)
 	if err != nil {
 		return AddResult{}, err
+	}
+	if !tf.existed {
+		if err := checkNewBashLoginFile(s.path, s.home); err != nil {
+			return AddResult{}, err
+		}
 	}
 	res := AddResult{Lines: newLines}
 	entries := s.entries(tf.lines)
@@ -371,6 +377,9 @@ func (s *ShellTarget) formatLines(key, value string, varType VarType, quote Quot
 		if err := ValidateKey(key); err != nil {
 			return nil, err
 		}
+		if err := checkKeepsPath(key, value, quote); err != nil {
+			return nil, err
+		}
 	}
 	// fish quotes differently from POSIX shells, whatever the entry type.
 	word := func(v string, mode QuoteMode) (string, error) { return encodePosix(v, mode, false) }
@@ -392,9 +401,12 @@ func (s *ShellTarget) formatLines(key, value string, varType VarType, quote Quot
 		}
 		return []string{fmt.Sprintf("export %s=%s", key, v), companionPathLines(key)[0]}, nil
 	case VarTypeEval:
-		// eval's value is a command by definition (e.g. "$(rbenv init -)").
+		// eval's value is a command by definition (e.g. rbenv init -).
 		if err := checkNoNewline(value); err != nil {
 			return nil, err
+		}
+		if quote != QuoteRaw {
+			value = evalArgument(value, s.shell)
 		}
 		return []string{"eval " + value}, nil
 	case VarTypeSource:

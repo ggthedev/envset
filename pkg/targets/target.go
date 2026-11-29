@@ -116,6 +116,7 @@ func Factory(name string, home string) (Target, error) {
 				name:  filepath.Base(path),
 				path:  path,
 				shell: shell,
+				home:  home,
 			}, nil
 		}
 		return nil, fmt.Errorf("unknown target %q (known: %s, launchd, or a file path)", name, strings.Join(AllShellTargets(), ", "))
@@ -162,7 +163,7 @@ func VarTypeDescription(vt VarType) string {
 	case VarTypeExportAndPathAppend:
 		return "export FOO=/dir, PATH=$PATH:$FOO"
 	case VarTypeEval:
-		return "eval $(command)"
+		return `eval "$(command)"`
 	case VarTypeSource:
 		return "source /path/to/file"
 	case VarTypePathAppend:

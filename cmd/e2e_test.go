@@ -212,6 +212,11 @@ func TestValuesNeverReachTheLog(t *testing.T) {
 			{"audit"},
 			{"audit", "--dry-run"},
 			{"audit", "--fix", "--yes"},
+			{"add", "--type", "eval", "--value", canary + " activate", "--target", "zshrc"},
+			{"add", "--type", "eval", "--value", canary + " | source", "--yes"},
+			{"add", "--key", "PATH", "--value", "/" + canary, "--target", "zshenv"},               // refused
+			{"add", "--key", "PATH", "--value", "/" + canary, "--target", "launchd", "--dry-run"}, // refused
+			{"add", "--key", "A", "--value", canary, "--target", "bash_login", "--dry-run"},
 			{"restore", "--target", "zshrc", "--list"},
 			{"restore", "--target", "zshrc"},
 			{"reload"},
