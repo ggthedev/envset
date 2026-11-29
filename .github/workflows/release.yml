@@ -1,7 +1,7 @@
 # A pull request merged into main becomes a release when something in the
 # download changed since the last one: test, tag, build the Intel and Apple
-# Silicon binaries, and publish them with generated notes. Merges that only
-# touch documentation or repository settings publish nothing.
+# Silicon binaries, and publish them with notes from scripts/release-notes.sh.
+# Merges that only touch documentation or repository settings publish nothing.
 #
 # The version is the newest v* tag with its patch number raised by one, or the
 # minor number if the pull request has the label "release:minor" (which also
@@ -122,4 +122,14 @@ jobs:
             echo "$VERSION is already published."
             exit 0
           fi
-          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
+          notes="$RUNNER_TEMP/release-notes.md" # not in dist: that is uploaded
+          if scripts/release-notes.sh "$VERSION" output/envset-darwin-amd64 output/envset-darwin-arm64 >"$notes" &&
+             [ -s "$notes" ]; then
+            cat "$notes" >>"$GITHUB_STEP_SUMMARY"
+            body=(--notes-file "$notes")
+          else
+            # Better a release with plainer notes than none.
+            echo "::warning::Could not write the release notes; using GitHub's generated ones."
+            body=(--generate-notes)
+          fi
+          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" "${body[@]}"
