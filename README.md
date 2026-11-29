@@ -45,7 +45,7 @@ If `~/.local/bin` is not on your `PATH`, envset can add it:
 If you downloaded with a browser and macOS blocks the file:
 `xattr -d com.apple.quarantine <file>`.
 
-With Go 1.22 or newer you can instead run
+With Go 1.26 or newer you can instead run
 `go install github.com/ggthedev/envset@latest`, which installs to `~/go/bin`.
 
 ## Quick start

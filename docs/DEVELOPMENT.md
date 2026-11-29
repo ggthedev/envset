@@ -1,6 +1,6 @@
 # Development
 
-Requires Go 1.22 or newer (`brew install go`).
+Requires Go 1.26 or newer (`brew install go`).
 
 ## Checks
 
