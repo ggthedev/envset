@@ -3,6 +3,7 @@
 package fsutil
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -204,7 +205,8 @@ func removeStaleTemps(dir, prefix string) {
 
 // ---------- backups ----------
 
-// MaxBackupsPerFile is how many backups are kept per file; older ones are pruned.
+// MaxBackupsPerFile is how many backups of each kind (before a write, before a
+// restore) are kept per file; older ones are pruned.
 const MaxBackupsPerFile = 10
 
 const (
@@ -346,16 +348,26 @@ func pruneBackups(dir, key string) {
 	if err != nil {
 		return
 	}
-	for i := MaxBackupsPerFile; i < len(all); i++ {
-		logger.Debug("pruning old backup %s", all[i].Path)
-		os.Remove(all[i].Path)
+	// Copies saved by restores are counted apart, so that restoring never
+	// pushes out the backups taken before writes.
+	count := map[bool]int{}
+	for _, b := range all {
+		count[b.PreRestore]++
+		if count[b.PreRestore] > MaxBackupsPerFile {
+			logger.Debug("pruning old backup %s", b.Path)
+			os.Remove(b.Path)
+		}
 	}
 }
+
+// ErrUnchanged is returned by Restore when the file already matches the backup.
+var ErrUnchanged = errors.New("the file already matches this backup")
 
 // Restore replaces path with the given backup (or, if backupPath is empty, the
 // newest backup that was not itself taken by a restore). The current contents
 // are first saved as a ".pre-restore" backup so a restore can be undone.
-// Returns the backup that was restored.
+// Returns the chosen backup. If the file already matches it, nothing is
+// written and the error is ErrUnchanged.
 func Restore(path, backupPath string) (string, error) {
 	defer logger.Enter()()
 	if backupPath == "" {
@@ -382,6 +394,9 @@ func Restore(path, backupPath string) (string, error) {
 		return "", err
 	}
 	defer unlock()
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
+		return backupPath, ErrUnchanged
+	}
 	if _, err := backup(path, preRestoreSuffix); err != nil {
 		return "", fmt.Errorf("saving current state before restore: %w", err)
 	}
@@ -389,6 +404,23 @@ func Restore(path, backupPath string) (string, error) {
 		return "", err
 	}
 	return backupPath, nil
+}
+
+// Matches reports whether path already has the contents of the backup.
+func Matches(path, backupPath string) (bool, error) {
+	defer logger.Enter()()
+	want, err := os.ReadFile(backupPath)
+	if err != nil {
+		return false, fmt.Errorf("reading backup: %w", err)
+	}
+	current, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", path, err)
+	}
+	return bytes.Equal(current, want), nil
 }
 
 func globEscape(s string) string {
