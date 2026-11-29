@@ -126,11 +126,29 @@ download changed since the last release: Go code (not tests), `go.mod`,
 documentation, publish nothing.
 
 Each release holds Intel (`darwin_amd64`) and Apple Silicon (`darwin_arm64`)
-archives, checksums and generated notes. The patch number goes up each time;
+archives, checksums and notes. The patch number goes up each time;
 label the pull request `release:minor` to raise the minor number instead (this
 also releases when nothing in the download changed). The workflow is
 `.github/workflows/release.yml`, and `scripts/release-version.sh` holds the rule
 that it shares with the pull request description.
+
+### Release notes
+
+`scripts/release-notes.sh` writes them during the release: the commits since the
+previous release grouped by type (breaking changes, features and fixes first),
+the Go version, the oldest macOS each binary runs on (read from the binaries),
+the README's known limitations, and links pinned to the new tag. If the script
+fails, the release is published with GitHub's generated notes and a warning.
+Preview what the next one will say, with the version you expect:
+
+```bash
+scripts/release-notes.sh v0.2.0
+```
+
+Commit subjects appear in the notes as written, so write them for users.
+
+Releases are built with the newest Go, and a newer Go can raise the oldest macOS
+the downloads run on. `make release` builds with the Go on your Mac.
 
 After changing dependencies, regenerate the licence notices with
 `scripts/third-party-notices.sh`.
@@ -161,7 +179,7 @@ envset/
 │   ├── version/      which build is running
 │   └── ops/          orchestration behind each command
 ├── scripts/          commit gate, builds and installs, pull request text, release
-│                     versions, licence notices
+│                     versions and notes, licence notices
 ├── Makefile          make help | build | clear
-└── docs/             tutorial, reference, logging, development, deferred work
+└── docs/             tutorial, reference, logging, development, known limitations
 ```
