@@ -192,7 +192,8 @@ var restoreCmd = &cobra.Command{
   envset restore --target zshrc --backup <f>  # restore a specific backup
 
 The current contents are saved first (marked pre-restore), so a restore can
-itself be undone with --backup.`,
+itself be undone with --backup. If the file already matches the backup, nothing
+changes.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return ops.Restore(targetName, restoreBackup, restoreList, dryRun)

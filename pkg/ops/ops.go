@@ -910,10 +910,22 @@ func Restore(targetName, backupPath string, list, dryRun bool) error {
 		}
 	}
 	if dryRun {
+		same, err := fsutil.Matches(t.Path(), backupPath)
+		if err != nil {
+			return err
+		}
+		if same {
+			reportUnchangedRestore(t.Path(), backupPath, targetName)
+			return nil
+		}
 		fmt.Printf("[DRY-RUN] would restore %s from %s\n", t.Path(), backupPath)
 		return nil
 	}
 	restored, err := fsutil.Restore(t.Path(), backupPath)
+	if errors.Is(err, fsutil.ErrUnchanged) {
+		reportUnchangedRestore(t.Path(), restored, targetName)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -922,4 +934,13 @@ func Restore(targetName, backupPath string, list, dryRun bool) error {
 	logger.Info("restore: %s from %s", t.Path(), restored)
 	PrintReloadHint(t.Path(), targetName)
 	return nil
+}
+
+// reportUnchangedRestore says that a restore had nothing to do, and how to
+// reach an older backup.
+func reportUnchangedRestore(path, backupPath, targetName string) {
+	defer logger.Enter()()
+	fmt.Printf("No change: %s already matches %s\n", fsutil.Tilde(path), fsutil.Tilde(backupPath))
+	fmt.Printf("For another copy, see `envset restore --target %s --list`, then pass --backup <file>.\n", targetName)
+	logger.Info("restore: unchanged — %s already matches %s", path, backupPath)
 }

@@ -1,6 +1,8 @@
 package fsutil
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,9 +100,13 @@ func TestBackupRestoreCycle(t *testing.T) {
 	if got, _ := os.ReadFile(list[0].Path); string(got) != "v2\n" {
 		t.Fatalf("pre-restore backup content %q", got)
 	}
-	// A second plain restore picks v1 again (not the pre-restore copy).
-	if r, _ := Restore(p, ""); r != b1 {
-		t.Fatalf("second restore picked %s", r)
+	// A second plain restore picks v1 again, finds the file already matches it,
+	// and writes nothing.
+	if r, err := Restore(p, ""); r != b1 || !errors.Is(err, ErrUnchanged) {
+		t.Fatalf("second restore: %s, %v", r, err)
+	}
+	if again, _ := ListBackups(p); len(again) != len(list) {
+		t.Fatalf("second restore added a backup: %+v", again)
 	}
 	// Undo via explicit backup path.
 	if _, err := Restore(p, list[0].Path); err != nil {
@@ -206,5 +212,38 @@ func TestStaleTempFilesAreCleaned(t *testing.T) {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("%s removed", filepath.Base(f))
 		}
+	}
+}
+
+// Copies saved by restores never push out the backups taken before writes.
+func TestPreRestoreCopiesHaveTheirOwnLimit(t *testing.T) {
+	t.Setenv("ENVSET_BACKUP_DIR", t.TempDir())
+	p := filepath.Join(t.TempDir(), "rc")
+	var ordinary []string
+	for i := 0; i < MaxBackupsPerFile; i++ {
+		os.WriteFile(p, []byte(fmt.Sprintf("v%d\n", i)), 0o644)
+		b, err := Backup(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ordinary = append(ordinary, b)
+	}
+	// Alternating between two backups makes every restore a real one.
+	for i := 0; i < 2*MaxBackupsPerFile+3; i++ {
+		if _, err := Restore(p, ordinary[i%2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := ListBackups(p)
+	kept, pre := 0, 0
+	for _, b := range list {
+		if b.PreRestore {
+			pre++
+		} else {
+			kept++
+		}
+	}
+	if kept != MaxBackupsPerFile || pre != MaxBackupsPerFile {
+		t.Fatalf("kept %d ordinary and %d pre-restore backups, want %d of each", kept, pre, MaxBackupsPerFile)
 	}
 }
