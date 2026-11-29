@@ -10,6 +10,7 @@ import (
 
 	"github.com/ggthedev/envset/pkg/placer"
 	"github.com/ggthedev/envset/pkg/rules"
+	"github.com/ggthedev/envset/pkg/targets"
 )
 
 // Auditor runs a series of checks against a registry of config files.
@@ -63,7 +64,40 @@ func (a *Auditor) Run() Report {
 	// Cross-file checks
 	findings = append(findings, checkDuplicateKeysAcrossFiles(a.Registry, files)...)
 
+	dropUnsafeFixes(findings, files)
 	return Report{Findings: findings}
+}
+
+// dropUnsafeFixes removes every edit that would comment out something other
+// than one whole top-level statement. The finding is still reported.
+func dropUnsafeFixes(findings []Finding, files map[string][]string) {
+	defer logger.Enter()()
+	standalone := map[string][]bool{}
+	for i := range findings {
+		f := &findings[i]
+		if f.Fix == nil {
+			continue
+		}
+		var safe []FixEdit
+		for _, e := range f.Fix.Edits {
+			ok, seen := standalone[e.File]
+			if !seen {
+				ok = targets.StandaloneLines(files[e.File], targets.ShellForPath(e.File))
+				standalone[e.File] = ok
+			}
+			if e.Line >= 1 && e.Line <= len(ok) && ok[e.Line-1] {
+				safe = append(safe, e)
+			}
+		}
+		if len(safe) < len(f.Fix.Edits) {
+			f.Suggestion += " Fix by hand where the line is inside a block or does more than this; envset leaves such lines alone."
+		}
+		if len(safe) == 0 {
+			f.Fix = nil
+		} else {
+			f.Fix = &FindingFix{Edits: safe}
+		}
+	}
 }
 
 // ApplyCustomRules consults the user's custom-rules file and tags any matching
@@ -257,13 +291,13 @@ func checkDuplicateCompinit(cf placer.ConfigFile, lines []string) []Finding {
 		}
 	}
 	// Also account for OMZ implicitly running compinit
-	hasOMZ := false
-	for _, ln := range lines {
-		if strings.Contains(ln, "oh-my-zsh.sh") {
-			hasOMZ = true
-			break
+	var omz []int // lines that load it
+	for i, ln := range lines {
+		if strings.Contains(ln, "oh-my-zsh.sh") && !strings.HasPrefix(strings.TrimSpace(ln), "#") {
+			omz = append(omz, i)
 		}
 	}
+	hasOMZ := len(omz) > 0
 	threshold := 1
 	if hasOMZ {
 		threshold = 0 // OMZ already runs compinit; any additional call is a dup
@@ -272,7 +306,14 @@ func checkDuplicateCompinit(cf placer.ConfigFile, lines []string) []Finding {
 		first := hits[0]
 		// Build edits for the extra compinit hits that should be commented out.
 		var compFix *FindingFix
-		if extraHits := hits[threshold:]; len(extraHits) > 0 {
+		// Only when the call that stays is certain to run: otherwise a "duplicate"
+		// may be the one that actually does the work.
+		standalone := targets.StandaloneLines(lines, "zsh")
+		kept := !hasOMZ && standalone[first-1]
+		for _, i := range omz {
+			kept = kept || standalone[i]
+		}
+		if extraHits := hits[threshold:]; kept && len(extraHits) > 0 {
 			edits := make([]FixEdit, len(extraHits))
 			for k, lineNo := range extraHits {
 				edits[k] = FixEdit{File: cf.Path, Line: lineNo}
@@ -409,23 +450,19 @@ func checkDuplicateKeysAcrossFiles(reg *placer.Registry, files map[string][]stri
 		for _, l := range uniq {
 			details = append(details, fmt.Sprintf("%s:%d", l.Path, l.Line))
 		}
-		// Build edits: comment out all but the first occurrence.
-		dupEdits := make([]FixEdit, len(uniq)-1)
-		for k, l := range uniq[1:] {
-			dupEdits[k] = FixEdit{File: l.Path, Line: l.Line}
-		}
+		// No automatic fix: which definition is in use depends on the order the
+		// files are read and on any conditions around them.
 		out = append(out, Finding{
 			Severity:     SevInfo,
 			File:         uniq[0].Path,
 			Line:         uniq[0].Line,
 			Code:         "export " + key + "=",
 			Title:        fmt.Sprintf("Key %q defined in multiple files", key),
-			Detail:       "Defined in: " + strings.Join(details, ", ") + ". The last-sourced one wins; the others are dead code.",
-			Suggestion:   "Keep one definition (in the file matching its scope) and remove the others.",
-			Fix:          &FindingFix{Edits: dupEdits},
+			Detail:       "Defined in: " + strings.Join(details, ", ") + ". A shell ends up with whichever it reads last.",
+			Suggestion:   "Keep one definition (in the file matching its scope) and remove the others by hand.",
 			CheckID:      rules.CheckDuplicateKeys,
 			Subject:      key,
-			ApproxImpact: "Dead code; last-sourced definition wins",
+			ApproxImpact: "Confusing: only one definition takes effect",
 		})
 	}
 	return out
