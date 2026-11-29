@@ -210,12 +210,16 @@ report:
   - source-chain mismatches (file scope narrower than its content's intent)
   - duplicate compinit invocations
   - eager init of slow tools that should be lazy-loaded
-  - keys defined in multiple files (dead code)
+  - keys defined in multiple files
 
   envset audit              read-only report
   envset audit --dry-run    report + diff of every auto-fix; never prompts or writes
   envset audit --fix        review each finding interactively (needs a terminal)
   envset audit --fix --yes  apply every auto-fix without prompting
+
+A fix comments out a broken PATH line or an extra compinit call, and only when
+the line is a complete statement outside any block. Keys defined in several
+files are reported, never changed.
 
 Exits non-zero if any error-level finding is reported.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -270,7 +274,7 @@ func init() {
 	_ = restoreCmd.MarkFlagRequired("target")
 
 	// audit flags
-	auditCmd.Flags().BoolVar(&auditFix, "fix", false, "Apply safe automatic fixes (comment out broken lines)")
+	auditCmd.Flags().BoolVar(&auditFix, "fix", false, "Apply automatic fixes (comments out broken PATH lines and extra compinit calls)")
 	auditCmd.Flags().BoolVar(&auditDryRun, "dry-run", false, "Show the diff of every auto-fix without prompting or writing")
 	auditCmd.Flags().BoolVar(&auditYes, "yes", false, "Apply all fixes without interactive confirmation")
 

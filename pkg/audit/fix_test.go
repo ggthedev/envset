@@ -94,28 +94,63 @@ compinit -C
 	}
 }
 
-func TestBuildFixOps_DuplicateKeys(t *testing.T) {
+// Which definition is in use depends on load order and conditions, so a
+// variable set in two files is reported and never changed.
+func TestBuildFixOps_DuplicateKeysAreOnlyReported(t *testing.T) {
 	r := runAudit(t, map[string]string{
 		".zshenv":            `export EDITOR=vim`,
 		".gg_system_exports": `export EDITOR=nano`,
 	})
-
+	if !contains(t, r, SevInfo, "defined in multiple files") {
+		t.Fatalf("expected the duplicate to be reported; got %+v", r.Findings)
+	}
 	ops, err := BuildFixOps(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Should produce one fix op for the secondary duplicate.
-	found := false
-	for _, op := range ops {
-		if strings.Contains(op.OldLine, "EDITOR") {
-			found = true
-			if !strings.HasPrefix(strings.TrimSpace(op.NewLine), "# envset:") {
-				t.Errorf("NewLine should start with '# envset:'; got %q", op.NewLine)
-			}
+	if len(ops) != 0 {
+		t.Fatalf("expected no fixes; got %+v", ops)
+	}
+}
+
+// Only a line that is a whole statement at the top level is commented out.
+func TestBuildFixOps_OnlyStandaloneLines(t *testing.T) {
+	for name, rc := range map[string]string{
+		"in an if":                         "compinit\nif true; then\n  compinit -C\nfi\n",
+		"in a function":                    "compinit\nf() {\n  compinit -C\n}\n",
+		"two statements":                   "compinit\ncompinit -C; export KEEP=1\n",
+		"after &&":                         "compinit\ntrue && compinit -C\n",
+		"continued":                        "compinit\ncompinit -C \\\n  -d /tmp/dump\n",
+		"continuation":                     "compinit\ntrue &&\n  compinit -C\n",
+		"only the kept one is conditional": "if false; then\n  compinit\nfi\ncompinit -C\n",
+		"broken PATH in if":                "if true; then\n  export PATH=\"echo node:$PATH\"\nfi\n",
+		"broken PATH and more":             "export PATH=\"echo node:$PATH\"; export KEEP=1\n",
+	} {
+		r := runAudit(t, map[string]string{".zshrc": rc})
+		ops, err := BuildFixOps(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ops) != 0 {
+			t.Errorf("%s: would comment out %+v", name, ops)
+		}
+		if len(r.Findings) == 0 {
+			t.Errorf("%s: the problem should still be reported", name)
 		}
 	}
-	if !found {
-		t.Error("expected a FixOp for the duplicate EDITOR key")
+}
+
+// A commented-out Oh My Zsh line runs nothing, so the one compinit is needed.
+func TestCommentedOhMyZshDoesNotMakeCompinitADuplicate(t *testing.T) {
+	r := runAudit(t, map[string]string{
+		".zshrc": "# source $ZSH/oh-my-zsh.sh\nautoload -Uz compinit\ncompinit\n",
+	})
+	ops, err := BuildFixOps(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 0 || contains(t, r, SevWarn, "Duplicate compinit") {
+		t.Fatalf("the only compinit was flagged: ops %+v, findings %+v", ops, r.Findings)
 	}
 }
 

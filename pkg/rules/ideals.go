@@ -68,7 +68,7 @@ func BuiltinIdeals(envsetVersion string) Ideals {
 				ID:              CheckDuplicateKeys,
 				Title:           "Key defined in multiple files",
 				DefaultSeverity: "info",
-				ApproxImpact:    "Dead code; last-sourced definition wins",
+				ApproxImpact:    "Confusing: only one definition takes effect",
 				Description:     "Same env var exported in more than one config file.",
 			},
 		},

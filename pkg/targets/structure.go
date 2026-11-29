@@ -498,6 +498,24 @@ func (s *ShellTarget) entries(lines []string) []Entry {
 	return out
 }
 
+// StandaloneLines reports, for each line, whether it is a whole statement at
+// the top level: not inside or opening a block or string, not continued, and
+// holding no second command. Only such a line can be commented out without
+// changing what else runs.
+func StandaloneLines(lines []string, shell string) []bool {
+	defer logger.Enter()()
+	infos := scanShell(lines, shell)
+	out := make([]bool, len(infos))
+	for i, in := range infos {
+		out[i] = !in.Inert && in.Depth == 0 && !in.Continued && !in.Open && !in.HasOp
+		if i+1 < len(infos) {
+			next := infos[i+1]
+			out[i] = out[i] && !next.Inert && next.Depth == 0 && !next.Continued
+		}
+	}
+	return out
+}
+
 // RefusedError reports lines envset will not rewrite because doing so could
 // damage them or have no effect. Its message carries line numbers only, never
 // file contents, because errors are logged.
