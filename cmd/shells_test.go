@@ -11,17 +11,33 @@ import (
 )
 
 // lookShell finds a real shell. A missing one skips the test, unless
-// ENVSET_TEST_REQUIRE_SHELLS=1: the test workflow installs all of them.
+// ENVSET_TEST_REQUIRE_SHELLS names it: "1" means every shell (the Mac jobs
+// install all of them), a comma list such as "zsh,bash" means just those (the
+// Linux job has no fish).
 func lookShell(t *testing.T, name string) string {
 	t.Helper()
 	path, err := exec.LookPath(name)
 	if err != nil {
-		if os.Getenv("ENVSET_TEST_REQUIRE_SHELLS") == "1" {
+		if shellRequired(name) {
 			t.Fatalf("%s is not installed", name)
 		}
 		t.Skipf("%s not installed", name)
 	}
 	return path
+}
+
+// shellRequired reports whether ENVSET_TEST_REQUIRE_SHELLS asks for name.
+func shellRequired(name string) bool {
+	want := os.Getenv("ENVSET_TEST_REQUIRE_SHELLS")
+	if want == "1" {
+		return true
+	}
+	for _, w := range strings.Split(want, ",") {
+		if strings.TrimSpace(w) == name {
+			return true
+		}
+	}
+	return false
 }
 
 // startShell starts a shell the way a terminal or script would, so that it
