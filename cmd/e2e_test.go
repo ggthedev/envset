@@ -39,7 +39,7 @@ type result struct {
 }
 
 // run executes envset in an isolated HOME with stdin=/dev/null and no TTY.
-// Any command still running after 5s is a hang and fails the test.
+// Any command still running after 30s is a hang and fails the test.
 func run(t *testing.T, home string, args ...string) result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
