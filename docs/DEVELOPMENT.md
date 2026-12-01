@@ -19,14 +19,34 @@ your login session, and runs only when asked:
 ENVSET_TEST_LAUNCHD=1 go test -count=1 -run TestRealLaunchd -v ./cmd
 ```
 
+### On Linux, in Docker
+
+```bash
+scripts/linux-test.sh                   # build, vet, all tests, build the binary
+scripts/linux-test.sh ./cmd -run Shell  # extra arguments go to go test
+```
+
+This builds a small image (`scripts/linux/Dockerfile`: Go, zsh, bash, an
+ordinary user), copies the files git knows about into a container and runs the
+checks there with the race detector. Your folder is not shared with Docker and
+nothing in it changes. The first run downloads modules and takes several
+minutes; they are kept in the Docker volume `envset-go-cache`, so later runs are
+faster (`docker volume rm envset-go-cache` starts over). `GO_IMAGE` picks
+another Go, for example `GO_IMAGE=golang:1.27-bookworm`.
+
+fish is not tested on Linux, and neither is `launchd`. Linux is tested, not
+released.
+
 ### On GitHub
 
 `.github/workflows/test.yml` runs on every pull request into `main`, and again
 when the pull request gets new commits, on Apple Silicon (macOS 15 and 26) and
-Intel (macOS 15) runners. It runs the checks above with the race detector and
-the real `launchctl` test, then builds the binary and checks its architecture.
-A missing shell fails the run there instead of being skipped
-(`ENVSET_TEST_REQUIRE_SHELLS=1`).
+Intel (macOS 15) runners, and on Linux x86-64 and Arm (Ubuntu 24.04). It runs
+the checks above with the race detector, then builds the binary and checks its
+architecture. The Macs also run the real `launchctl` test. A missing shell fails
+the run there instead of being skipped: all three on the Macs
+(`ENVSET_TEST_REQUIRE_SHELLS=1`), zsh and bash on Linux
+(`ENVSET_TEST_REQUIRE_SHELLS=zsh,bash`).
 
 ## Building
 
