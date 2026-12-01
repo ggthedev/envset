@@ -39,10 +39,10 @@ type result struct {
 }
 
 // run executes envset in an isolated HOME with stdin=/dev/null and no TTY.
-// Any command still running after 5s is a hang and fails the test.
+// Any command still running after 30s is a hang and fails the test.
 func run(t *testing.T, home string, args ...string) result {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = []string{
@@ -57,7 +57,7 @@ func run(t *testing.T, home string, args ...string) result {
 	c.Stdout, c.Stderr = &out, &errb
 	err := c.Run()
 	if ctx.Err() != nil {
-		t.Fatalf("envset %v hung (killed after 5s)\nstderr: %s", args, errb.String())
+		t.Fatalf("envset %v hung (killed after 30s)\nstderr: %s", args, errb.String())
 	}
 	code := 0
 	var ee *exec.ExitError

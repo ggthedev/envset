@@ -1,5 +1,6 @@
-# Builds and tests envset on real Macs, Apple Silicon and Intel, before changes
-# reach main. Releases are made by release.yml.
+# Builds and tests envset before changes reach main: on real Macs, Apple
+# Silicon and Intel (zsh, bash and fish), and on Linux, x86-64 and Arm (zsh and
+# bash). Releases are made by release.yml.
 name: test
 
 on:
@@ -77,3 +78,57 @@ jobs:
           file output/envset
           output/envset version
           [[ $(output/envset version) == *"darwin/$ARCH"* ]]
+
+  # Linux is tested, not released: there is no launchd and no fish here.
+  linux:
+    name: ${{ matrix.runner }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Check the machine
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          uname -sm
+          [ "$(go env GOHOSTARCH)" = "$ARCH" ]
+
+      - name: Install the shells under test
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends zsh
+          for shell in zsh bash; do
+            command -v "$shell"
+            "$shell" --version | head -n 1
+          done
+
+      - name: Build and vet
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: Test
+        env:
+          ENVSET_TEST_REQUIRE_SHELLS: zsh,bash # a missing one fails, not skips
+        run: go test -race -count=1 ./...
+
+      - name: Check the built binary
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          make build
+          output/envset version
+          [[ $(output/envset version) == *"linux/$ARCH"* ]]
